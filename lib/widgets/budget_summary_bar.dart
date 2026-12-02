@@ -3,8 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 import '../utils/money.dart';
 
-/// Sticky footer on the Plan screen: running total against the target,
-/// a progress bar that turns from copper to red near the limit, and Save.
 class BudgetSummaryBar extends StatelessWidget {
   const BudgetSummaryBar({
     super.key,
@@ -16,10 +14,8 @@ class BudgetSummaryBar extends StatelessWidget {
 
   final int totalCents;
 
-  /// Null while the target field is empty or invalid.
   final int? targetCents;
 
-  /// Null disables the Save button.
   final VoidCallback? onSave;
   final String saveLabel;
 
@@ -39,7 +35,7 @@ class BudgetSummaryBar extends StatelessWidget {
           ? '${formatCents(totalCents)} of ${formatCents(target)} · ${formatCents(left)} left'
           : '${formatCents(totalCents)} of ${formatCents(target)} · ${formatCents(-left)} over';
       progress = (totalCents / target).clamp(0.0, 1.0);
-      // Copper until 75% of the target, then blends to red at 100%.
+      // Copper until 75% of the target, fully red at 100%.
       final danger = ((progress - 0.75) / 0.25).clamp(0.0, 1.0);
       barColor = left < 0 ? errorColor : Color.lerp(kCopper, errorColor, danger)!;
     }

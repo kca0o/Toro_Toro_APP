@@ -3,9 +3,7 @@ import 'package:intl/intl.dart';
 final DateFormat _dbFormat = DateFormat('yyyy-MM-dd');
 final DateFormat _displayFormat = DateFormat('EEE, MMM d, yyyy');
 
-/// Date as stored in order_plans.plan_date: "2026-12-02".
-/// This format sorts correctly as plain text, so ORDER BY works on it.
+// Stored format; it sorts correctly as text, so ORDER BY plan_date works.
 String toDbDate(DateTime date) => _dbFormat.format(date);
 
-/// Date as shown to the user: "Wed, Dec 2, 2026".
 String toDisplayDate(DateTime date) => _displayFormat.format(date);

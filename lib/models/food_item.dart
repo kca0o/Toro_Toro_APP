@@ -1,5 +1,4 @@
-/// One menu item. Prices are stored as whole cents to avoid floating-point
-/// rounding errors.
+// Prices are whole cents to avoid floating-point rounding.
 class FoodItem {
   final int? id;
   final String name;
@@ -20,7 +19,7 @@ class FoodItem {
         category: map['category'] as String,
       );
 
-  /// Column map for sqflite. `id` is left out when null so SQLite assigns it.
+  // id is left out when null so SQLite assigns one.
   Map<String, Object?> toMap() => {
         if (id != null) 'id': id,
         'name': name,

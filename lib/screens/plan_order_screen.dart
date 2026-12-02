@@ -1,20 +1,22 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../data/food_item_dao.dart';
+import '../data/order_plan_dao.dart';
 import '../models/food_item.dart';
+import '../models/order_plan.dart';
+import '../models/order_plan_item.dart';
 import '../theme/app_theme.dart';
 import '../utils/budget.dart';
 import '../utils/dates.dart';
 import '../utils/money.dart';
 import '../widgets/budget_summary_bar.dart';
 
-/// Features 2 and 3: pick a target cost per day and a date, then select menu
-/// items. An item can only be added if the total stays within the target.
 class PlanOrderScreen extends StatefulWidget {
-  const PlanOrderScreen({super.key, this.foodItemDao});
+  const PlanOrderScreen({super.key, this.foodItemDao, this.orderPlanDao});
 
-  /// Injectable so tests can supply a menu without a real database.
   final FoodItemDao? foodItemDao;
+  final OrderPlanDao? orderPlanDao;
 
   @override
   State<PlanOrderScreen> createState() => _PlanOrderScreenState();
@@ -22,6 +24,7 @@ class PlanOrderScreen extends StatefulWidget {
 
 class _PlanOrderScreenState extends State<PlanOrderScreen> {
   late final FoodItemDao _foodItemDao = widget.foodItemDao ?? FoodItemDao();
+  late final OrderPlanDao _orderPlanDao = widget.orderPlanDao ?? OrderPlanDao();
 
   final TextEditingController _targetController = TextEditingController();
   DateTime? _selectedDate;
@@ -30,10 +33,13 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
   bool _loading = true;
   String? _loadError;
 
+  // Stops Save from being pressed twice.
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
-    // Rebuild on every keystroke so the budget bar and locks stay current.
+    // Rebuild on each keystroke so the budget bar and locks stay current.
     _targetController.addListener(() => setState(() {}));
     _loadMenu();
   }
@@ -61,7 +67,6 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
     }
   }
 
-  /// The target in cents, or null while the field is empty, invalid or zero.
   int? get _targetCents {
     final cents = parseDollarsToCents(_targetController.text);
     return (cents == null || cents <= 0) ? null : cents;
@@ -77,6 +82,7 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
   }
 
   bool get _canSave =>
+      !_saving &&
       _targetCents != null &&
       _selectedDate != null &&
       _selectedIds.isNotEmpty &&
@@ -88,8 +94,7 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// Tapping a selected item always deselects it. Tapping an unselected item
-  /// selects it only if it fits; otherwise the SnackBar explains why not.
+  // Selected items always deselect; new items are added only if they fit.
   void _onItemTap(FoodItem item) {
     final target = _targetCents;
     if (target == null) {
@@ -122,10 +127,62 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
     setState(() => _selectedDate = picked);
   }
 
-  /// Saving to the database is added with the order plan models.
-  void _save() {
-    _showSnackBar('Plan ready: ${_selectedIds.length} items, '
-        '${formatCents(_totalCents)} for ${toDisplayDate(_selectedDate!)}');
+  Future<void> _save() async {
+    final date = _selectedDate!;
+    final plan = OrderPlan(
+      date: date,
+      targetCostCents: _targetCents!,
+      items: [
+        for (final item in _menu)
+          if (_selectedIds.contains(item.id)) OrderPlanItem.fromFoodItem(item),
+      ],
+      createdAt: DateTime.now(),
+    );
+
+    setState(() => _saving = true);
+    try {
+      await _orderPlanDao.insert(plan);
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _selectedIds.clear();
+        _selectedDate = null;
+      });
+      _showSnackBar('Order plan saved for ${toDisplayDate(date)}: '
+          '${plan.items.length} items, ${formatCents(plan.totalCents)} '
+          'of ${formatCents(plan.targetCostCents)}');
+    } on DatabaseException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      // plan_date is UNIQUE, so a second plan for the same day ends up here.
+      if (e.isUniqueConstraintError()) {
+        await _showDateTakenDialog(date);
+      } else {
+        _showSnackBar('Could not save the plan: $e');
+      }
+    }
+  }
+
+  Future<void> _showDateTakenDialog(DateTime date) async {
+    final pickAnother = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Date already planned'),
+        content: Text('A plan already exists for ${toDisplayDate(date)}. '
+            'Each day can have only one plan.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Pick another date'),
+          ),
+        ],
+      ),
+    );
+    if (pickAnother == true && mounted) await _pickDate();
   }
 
   @override
@@ -224,7 +281,7 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
 
   Widget _buildItemRow(FoodItem item, int? target) {
     final selected = _selectedIds.contains(item.id);
-    // Greyed out when locked, or when it can't be added without going over.
+    // Greyed out when locked, or when adding it would go over the target.
     final available = target != null &&
         (selected || fitsBudget(_totalCents, item.costCents, target));
     final textColor = available ? kCream : kCream.withValues(alpha: 0.35);

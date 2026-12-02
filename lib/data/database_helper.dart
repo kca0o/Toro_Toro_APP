@@ -3,7 +3,6 @@ import 'package:sqflite/sqflite.dart';
 
 import 'seed_data.dart';
 
-/// Opens the single app database and creates the schema on first launch.
 class DatabaseHelper {
   DatabaseHelper._();
 
@@ -14,7 +13,6 @@ class DatabaseHelper {
 
   Database? _database;
 
-  /// Opens the database the first time it is needed, then reuses it.
   Future<Database> get database async => _database ??= await _open();
 
   Future<Database> _open() async {
@@ -27,8 +25,7 @@ class DatabaseHelper {
     );
   }
 
-  /// SQLite leaves foreign keys off by default, so CASCADE and SET NULL
-  /// only work after this pragma runs on every connection.
+  // SQLite turns foreign keys off by default; CASCADE and SET NULL need them on.
   Future<void> _onConfigure(Database db) async {
     await db.execute('PRAGMA foreign_keys = ON');
   }
@@ -52,8 +49,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // item_name and cost_cents are snapshots, so a saved plan keeps its
-
+    // item_name and cost_cents are copied at save time so old plans keep their prices.
     await db.execute('''
       CREATE TABLE order_plan_items (
         id           INTEGER PRIMARY KEY AUTOINCREMENT,

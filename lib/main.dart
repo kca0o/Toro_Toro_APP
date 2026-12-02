@@ -7,7 +7,6 @@ void main() {
   runApp(const TorotoroApp());
 }
 
-/// Root widget: sets up the app title, the TORO TORO theme and the home screen.
 class TorotoroApp extends StatelessWidget {
   const TorotoroApp({super.key});
 

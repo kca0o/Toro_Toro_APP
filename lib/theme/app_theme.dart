@@ -1,12 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-/// TORO TORO brand colors, taken from the copper line-art logo on black.
 const Color kCopper = Color(0xFFB8804F);
 const Color kCharcoal = Color(0xFF0E0E0E);
 const Color kCharcoalLight = Color(0xFF1A1A1A);
 const Color kCream = Color(0xFFF3ECE4);
 
-/// Dark theme seeded from the brand copper, with charcoal surfaces like the logo.
 final ThemeData toroTheme = ThemeData(
   useMaterial3: true,
   colorScheme: ColorScheme.fromSeed(

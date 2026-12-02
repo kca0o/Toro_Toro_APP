@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'history_screen.dart';
 import 'menu_screen.dart';
 import 'plan_order_screen.dart';
-
-// Top-level scaffold with the bottom NavigationBar: Menu, Plan and Orders.
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -16,10 +15,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
 
-  //The menu is read-only until the pencil in the AppBar turns this on.
   bool _editingMenu = false;
-
-  static const List<String> _titles = ['Menu', 'Plan Your Order', 'Order Plans'];
 
   @override
   Widget build(BuildContext context) {
@@ -61,19 +57,15 @@ class _HomeShellState extends State<HomeShell> {
             ),
         ],
       ),
+      // Each tab is rebuilt when opened, so History picks up newly saved plans.
       body: switch (_selectedIndex) {
         0 => MenuScreen(editing: _editingMenu),
         1 => const PlanOrderScreen(),
-        _ => Center(
-            child: Text(
-              '${_titles[_selectedIndex]} coming soon',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
+        _ => const HistoryScreen(),
       },
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        // Leaving the Menu tab always switches editing back off.
+        // Leaving the Menu tab turns editing off.
         onDestinationSelected: (index) => setState(() {
           _selectedIndex = index;
           _editingMenu = false;

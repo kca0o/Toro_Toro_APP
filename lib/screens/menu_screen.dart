@@ -7,9 +7,6 @@ import '../utils/money.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/food_item_form_dialog.dart';
 
-// Feature 1 shows the menu grouped by category.
-// Feature 5 adds items (FAB), edits them (tap) and deletes them (swipe left),
-// but only while [editing] is on. Otherwise the menu is read-only.
 class MenuScreen extends StatefulWidget {
   const MenuScreen({super.key, this.editing = false});
 
@@ -29,7 +26,7 @@ class _MenuScreenState extends State<MenuScreen> {
     _menuFuture = _dao.getAll();
   }
 
-  // Reloads from the database. FutureBuilder keeps showing the old list
+  // FutureBuilder keeps the old list while reloading, so there is no spinner flash.
   void _reload() {
     setState(() => _menuFuture = _dao.getAll());
   }
@@ -40,7 +37,6 @@ class _MenuScreenState extends State<MenuScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // Opens the form dialog. Pass [existing] to edit, or leave it null to add.
   Future<void> _openForm(List<FoodItem> items, {FoodItem? existing}) async {
     final categories = <String>{for (final item in items) item.category}.toList();
     final saved = await showDialog<FoodItem>(
@@ -65,8 +61,7 @@ class _MenuScreenState extends State<MenuScreen> {
     );
   }
 
-  // Called after the swipe is confirmed. The row must leave the list right
-  // away, so it is removed from the loaded list before the database call.
+  // Dismissible needs the row gone right away, so it is removed before the database call.
   Future<void> _delete(List<FoodItem> items, FoodItem item) async {
     setState(() => items.remove(item));
     try {
@@ -139,8 +134,7 @@ class _MenuScreenState extends State<MenuScreen> {
     );
   }
 
-  //Items arrive sorted by category, so a header is added whenever the
-
+  // Items arrive sorted by category, so a header is added when the category changes.
   List<Widget> _buildRows(List<FoodItem> items) {
     final rows = <Widget>[];
     String? currentCategory;
@@ -206,7 +200,6 @@ class _MenuRow extends StatelessWidget {
 
   final FoodItem item;
 
-  /// Null while the menu is read-only, so the row isn't tappable.
   final VoidCallback? onTap;
 
   @override

@@ -4,8 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:toro_toro/main.dart';
 
 void main() {
-  // sqflite has no plugin in widget tests, so this only checks navigation.
-  // The database itself is covered by the DAO tests.
+  // sqflite has no plugin in widget tests, so these only check navigation.
   testWidgets('HomeShell shows the three tabs and switches between them',
       (WidgetTester tester) async {
     await tester.pumpWidget(const TorotoroApp());
@@ -17,7 +16,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.history));
     await tester.pump();
 
-    expect(find.text('Order Plans coming soon'), findsOneWidget);
+    expect(find.text('Find by date'), findsOneWidget);
   });
 
   testWidgets('Edit menu toggle shows only on Menu and resets on tab change',

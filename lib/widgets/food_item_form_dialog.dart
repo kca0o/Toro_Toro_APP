@@ -5,9 +5,7 @@ import '../data/food_item_dao.dart';
 import '../models/food_item.dart';
 import '../utils/money.dart';
 
-/// Add / Edit dialog for one menu item. It saves through [dao] itself so a
-/// duplicate name can be shown as an inline error on the Name field.
-/// Pops with the saved [FoodItem], or null if the user cancels.
+// Saves through the DAO itself so a duplicate name shows as an inline error.
 class FoodItemFormDialog extends StatefulWidget {
   const FoodItemFormDialog({
     super.key,
@@ -19,7 +17,6 @@ class FoodItemFormDialog extends StatefulWidget {
   final FoodItemDao dao;
   final List<String> categories;
 
-  /// The item being edited, or null when adding a new one.
   final FoodItem? existing;
 
   @override
@@ -32,7 +29,6 @@ class _FoodItemFormDialogState extends State<FoodItemFormDialog> {
   late final TextEditingController _priceController;
   String? _category;
 
-  /// Set when the database rejects the name as a duplicate.
   String? _nameError;
   bool _saving = false;
 

@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Shows a yes/no dialog and returns true only if the user confirms.
-/// Tapping outside the dialog or pressing back counts as cancel.
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
@@ -29,5 +27,6 @@ Future<bool> showConfirmDialog(
       ],
     ),
   );
+  // Tapping outside the dialog or pressing back counts as cancel.
   return confirmed ?? false;
 }
