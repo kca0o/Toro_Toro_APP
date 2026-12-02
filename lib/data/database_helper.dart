@@ -53,7 +53,7 @@ class DatabaseHelper {
     ''');
 
     // item_name and cost_cents are snapshots, so a saved plan keeps its
-    // original name and price even if the menu item is edited or deleted.
+
     await db.execute('''
       CREATE TABLE order_plan_items (
         id           INTEGER PRIMARY KEY AUTOINCREMENT,

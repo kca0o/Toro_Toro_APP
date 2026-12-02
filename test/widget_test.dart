@@ -19,4 +19,23 @@ void main() {
 
     expect(find.text('Order Plans coming soon'), findsOneWidget);
   });
+
+  testWidgets('Edit menu toggle shows only on Menu and resets on tab change',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const TorotoroApp());
+
+    expect(find.byTooltip('Edit menu'), findsOneWidget);
+    await tester.tap(find.byTooltip('Edit menu'));
+    await tester.pump();
+    expect(find.byTooltip('Done editing'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.history));
+    await tester.pump();
+    expect(find.byTooltip('Edit menu'), findsNothing);
+    expect(find.byTooltip('Done editing'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.restaurant_menu));
+    await tester.pump();
+    expect(find.byTooltip('Edit menu'), findsOneWidget);
+  });
 }
