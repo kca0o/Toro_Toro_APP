@@ -13,8 +13,15 @@ import '../utils/money.dart';
 import '../widgets/budget_summary_bar.dart';
 
 class PlanOrderScreen extends StatefulWidget {
-  const PlanOrderScreen({super.key, this.foodItemDao, this.orderPlanDao});
+  const PlanOrderScreen({
+    super.key,
+    this.existingPlan,
+    this.foodItemDao,
+    this.orderPlanDao,
+  });
 
+  // Set when editing a saved plan; null when creating a new one.
+  final OrderPlan? existingPlan;
   final FoodItemDao? foodItemDao;
   final OrderPlanDao? orderPlanDao;
 
@@ -36,9 +43,16 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
   // Stops Save from being pressed twice.
   bool _saving = false;
 
+  bool get _isEdit => widget.existingPlan != null;
+
   @override
   void initState() {
     super.initState();
+    final plan = widget.existingPlan;
+    if (plan != null) {
+      _targetController.text = (plan.targetCostCents / 100).toStringAsFixed(2);
+      _selectedDate = plan.date;
+    }
     // Rebuild on each keystroke so the budget bar and locks stay current.
     _targetController.addListener(() => setState(() {}));
     _loadMenu();
@@ -55,7 +69,8 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
       final menu = await _foodItemDao.getAll();
       if (!mounted) return;
       setState(() {
-        _menu = menu;
+        _menu = _withExistingItems(menu);
+        _selectedIds.addAll(_menu.where((row) => _existingIds.contains(row.id)).map((row) => row.id!));
         _loading = false;
       });
     } catch (e) {
@@ -65,6 +80,45 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
         _loading = false;
       });
     }
+  }
+
+  // Row ids of the items already in the plan being edited.
+  final Set<int> _existingIds = {};
+
+  // Items already in the plan keep their saved name and price. Items since
+  // deleted from the menu get negative ids so they can still be kept or removed.
+  List<FoodItem> _withExistingItems(List<FoodItem> menu) {
+    final plan = widget.existingPlan;
+    if (plan == null) return menu;
+
+    final saved = {
+      for (final item in plan.items)
+        if (item.foodItemId != null) item.foodItemId!: item,
+    };
+    final rows = <FoodItem>[];
+    var orphanId = 0;
+    for (final item in plan.items) {
+      if (item.foodItemId == null || !menu.any((m) => m.id == item.foodItemId)) {
+        orphanId--;
+        _existingIds.add(orphanId);
+        rows.add(FoodItem(
+          id: orphanId,
+          name: item.itemName,
+          costCents: item.costCents,
+          category: 'No longer on the menu',
+        ));
+      }
+    }
+    for (final food in menu) {
+      final snapshot = saved[food.id];
+      if (snapshot == null) {
+        rows.add(food);
+      } else {
+        _existingIds.add(food.id!);
+        rows.add(food.copyWith(name: snapshot.itemName, costCents: snapshot.costCents));
+      }
+    }
+    return rows;
   }
 
   int? get _targetCents {
@@ -130,17 +184,28 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
   Future<void> _save() async {
     final date = _selectedDate!;
     final plan = OrderPlan(
+      id: widget.existingPlan?.id,
       date: date,
       targetCostCents: _targetCents!,
       items: [
-        for (final item in _menu)
-          if (_selectedIds.contains(item.id)) OrderPlanItem.fromFoodItem(item),
+        for (final row in _menu)
+          if (_selectedIds.contains(row.id))
+            row.id! < 0
+                ? OrderPlanItem(itemName: row.name, costCents: row.costCents)
+                : OrderPlanItem.fromFoodItem(row),
       ],
-      createdAt: DateTime.now(),
+      createdAt: widget.existingPlan?.createdAt ?? DateTime.now(),
     );
 
     setState(() => _saving = true);
     try {
+      if (_isEdit) {
+        await _orderPlanDao.update(plan);
+        if (!mounted) return;
+        _showSnackBar('Plan for ${toDisplayDate(date)} updated');
+        Navigator.of(context).pop(true);
+        return;
+      }
       await _orderPlanDao.insert(plan);
       if (!mounted) return;
       setState(() {
@@ -149,7 +214,7 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
         _selectedDate = null;
       });
       _showSnackBar('Order plan saved for ${toDisplayDate(date)}: '
-          '${plan.items.length} items, ${formatCents(plan.totalCents)} '
+          '${itemCountLabel(plan.items.length)}, ${formatCents(plan.totalCents)} '
           'of ${formatCents(plan.targetCostCents)}');
     } on DatabaseException catch (e) {
       if (!mounted) return;
@@ -164,29 +229,65 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
   }
 
   Future<void> _showDateTakenDialog(DateTime date) async {
-    final pickAnother = await showDialog<bool>(
+    final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Date already planned'),
-        content: Text('A plan already exists for ${toDisplayDate(date)}. '
-            'Each day can have only one plan.'),
+        content: Text('A plan already exists for ${toDisplayDate(date)}.'
+            '${_isEdit ? ' Pick another date.' : ' Open it to edit?'}'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(context).pop(),
             child: const Text('Cancel'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('pick'),
             child: const Text('Pick another date'),
           ),
+          if (!_isEdit)
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop('open'),
+              child: const Text('Open it'),
+            ),
         ],
       ),
     );
-    if (pickAnother == true && mounted) await _pickDate();
+    if (!mounted) return;
+    if (choice == 'pick') await _pickDate();
+    if (choice == 'open') await _openExisting(date);
   }
 
+  Future<void> _openExisting(DateTime date) async {
+    final existing = await _orderPlanDao.getByDate(date);
+    if (existing == null || !mounted) return;
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PlanOrderScreen(
+          existingPlan: existing,
+          foodItemDao: _foodItemDao,
+          orderPlanDao: _orderPlanDao,
+        ),
+      ),
+    );
+    if (updated == true && mounted) {
+      setState(() {
+        _selectedIds.clear();
+        _selectedDate = null;
+      });
+    }
+  }
+
+  // As a tab it sits inside HomeShell's Scaffold; in edit mode it is its own page.
   @override
   Widget build(BuildContext context) {
+    if (!_isEdit) return _buildBody();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Edit Plan')),
+      body: _buildBody(),
+    );
+  }
+
+  Widget _buildBody() {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_loadError != null) {
       return Center(
@@ -220,6 +321,7 @@ class _PlanOrderScreenState extends State<PlanOrderScreen> {
           totalCents: _totalCents,
           targetCents: target,
           onSave: _canSave ? _save : null,
+          saveLabel: _isEdit ? 'UPDATE PLAN' : 'SAVE ORDER PLAN',
         ),
       ],
     );

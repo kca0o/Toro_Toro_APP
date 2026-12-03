@@ -6,6 +6,7 @@ import '../models/order_plan_summary.dart';
 import '../theme/app_theme.dart';
 import '../utils/dates.dart';
 import '../utils/money.dart';
+import '../widgets/confirm_dialog.dart';
 import 'plan_detail_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -69,6 +70,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
     );
     if (!mounted) return;
+    _reload();
+  }
+
+  // Dismissible needs the row gone right away, so it is removed before the database call.
+  Future<void> _deletePlan(List<OrderPlanSummary> plans, OrderPlanSummary plan) async {
+    setState(() => plans.remove(plan));
+    await _dao.delete(plan.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Deleted plan for ${toDisplayDate(plan.date)}')));
     _reload();
   }
 
@@ -175,13 +187,30 @@ class _HistoryScreenState extends State<HistoryScreen> {
           separatorBuilder: (_, _) => const Divider(height: 1, indent: 16, endIndent: 16),
           itemBuilder: (context, index) {
             final plan = plans[index];
-            return ListTile(
-              onTap: () => _openPlan(plan.id),
-              title: Text(toDisplayDate(plan.date), style: const TextStyle(color: kCream)),
-              subtitle: Text(itemCountLabel(plan.itemCount)),
-              trailing: Text(
-                formatCents(plan.totalCents),
-                style: const TextStyle(color: kCream, fontWeight: FontWeight.w600),
+            return Dismissible(
+              key: ValueKey(plan.id),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                color: Theme.of(context).colorScheme.error,
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Icon(Icons.delete, color: Theme.of(context).colorScheme.onError),
+              ),
+              confirmDismiss: (_) => showConfirmDialog(
+                context,
+                title: 'Delete this plan?',
+                message: 'The plan for ${toDisplayDate(plan.date)} and its '
+                    '${itemCountLabel(plan.itemCount)} will be removed.',
+              ),
+              onDismissed: (_) => _deletePlan(plans, plan),
+              child: ListTile(
+                onTap: () => _openPlan(plan.id),
+                title: Text(toDisplayDate(plan.date), style: const TextStyle(color: kCream)),
+                subtitle: Text(itemCountLabel(plan.itemCount)),
+                trailing: Text(
+                  formatCents(plan.totalCents),
+                  style: const TextStyle(color: kCream, fontWeight: FontWeight.w600),
+                ),
               ),
             );
           },

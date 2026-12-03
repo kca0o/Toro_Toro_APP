@@ -78,4 +78,31 @@ class OrderPlanDao {
       return planId;
     });
   }
+
+  // Replaces the plan's items by deleting and re-inserting them, all in one transaction.
+  Future<void> update(OrderPlan plan) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      await txn.update(
+        'order_plans',
+        plan.toMap()..remove('id'),
+        where: 'id = ?',
+        whereArgs: [plan.id],
+        conflictAlgorithm: ConflictAlgorithm.abort,
+      );
+      await txn.delete('order_plan_items', where: 'plan_id = ?', whereArgs: [plan.id]);
+      for (final item in plan.items) {
+        final row = item.toMap()
+          ..remove('id')
+          ..['plan_id'] = plan.id;
+        await txn.insert('order_plan_items', row);
+      }
+    });
+  }
+
+  // The plan's items are removed by ON DELETE CASCADE.
+  Future<int> delete(int id) async {
+    final db = await _db;
+    return db.delete('order_plans', where: 'id = ?', whereArgs: [id]);
+  }
 }

@@ -5,6 +5,8 @@ import '../models/order_plan.dart';
 import '../theme/app_theme.dart';
 import '../utils/dates.dart';
 import '../utils/money.dart';
+import '../widgets/confirm_dialog.dart';
+import 'plan_order_screen.dart';
 
 class PlanDetailScreen extends StatefulWidget {
   const PlanDetailScreen({super.key, required this.planId, this.orderPlanDao});
@@ -27,27 +29,75 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
     _planFuture = _dao.getById(widget.planId);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Order Plan')),
-      body: FutureBuilder<OrderPlan?>(
-        future: _planFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(child: Text('Could not load the plan.\n${snapshot.error}'));
-          }
-          final plan = snapshot.data;
-          if (plan == null) {
-            return const Center(child: Text('This plan no longer exists.'));
-          }
-          return _buildPlan(plan);
-        },
+  Future<void> _edit(OrderPlan plan) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PlanOrderScreen(existingPlan: plan, orderPlanDao: _dao),
       ),
     );
+    if (updated == true && mounted) {
+      setState(() => _planFuture = _dao.getById(widget.planId));
+    }
+  }
+
+  Future<void> _delete(OrderPlan plan) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete this plan?',
+      message: 'The plan for ${toDisplayDate(plan.date)} and its '
+          '${itemCountLabel(plan.items.length)} will be removed.',
+    );
+    if (!confirmed || !mounted) return;
+    await _dao.delete(plan.id!);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Deleted plan for ${toDisplayDate(plan.date)}')),
+    );
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<OrderPlan?>(
+      future: _planFuture,
+      builder: (context, snapshot) {
+        final plan = snapshot.data;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Order Plan'),
+            actions: [
+              if (plan != null) ...[
+                IconButton(
+                  tooltip: 'Edit plan',
+                  icon: const Icon(Icons.edit),
+                  onPressed: () => _edit(plan),
+                ),
+                IconButton(
+                  tooltip: 'Delete plan',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _delete(plan),
+                ),
+              ],
+            ],
+          ),
+          body: _buildBody(snapshot),
+        );
+      },
+    );
+  }
+
+  Widget _buildBody(AsyncSnapshot<OrderPlan?> snapshot) {
+    if (snapshot.connectionState != ConnectionState.done) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(child: Text('Could not load the plan.\n${snapshot.error}'));
+    }
+    final plan = snapshot.data;
+    if (plan == null) {
+      return const Center(child: Text('This plan no longer exists.'));
+    }
+    return _buildPlan(plan);
   }
 
   Widget _buildPlan(OrderPlan plan) {
